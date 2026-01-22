@@ -1,0 +1,123 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>RunParn Notes Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 24px; max-width: 900px; }
+    h1 { margin: 0 0 8px; }
+    .muted { color: #666; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+    input { padding: 10px; width: 420px; max-width: 100%; }
+    button { padding: 10px 14px; cursor: pointer; }
+    .box { border: 1px solid #ddd; border-radius: 10px; padding: 12px; margin-top: 14px; }
+    .err { background: #fee; border: 1px solid #fbb; padding: 10px; border-radius: 10px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    code { background: #f5f5f5; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Notes Demo</h1>
+  <div class="muted">HTML/JS → Express API → MySQL/MariaDB</div>
+
+  <div class="box">
+    <div class="row">
+      <input id="msg" type="text" placeholder="Type a note and save to DB..." />
+      <button id="add">Add Note</button>
+      <button id="reload">Reload</button>
+      <span id="status" class="muted"></span>
+    </div>
+
+    <div id="error" class="err" style="display:none"></div>
+
+    <table>
+      <thead><tr><th>ID</th><th>Message</th><th>Created</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="3" class="muted">Loading...</td></tr></tbody>
+    </table>
+
+    <p class="muted">
+      API endpoints:
+      <code>GET /api/notes</code>,
+      <code>POST /api/notes</code>
+    </p>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function showError(msg) {
+  const el = $("error");
+  el.style.display = "block";
+  el.textContent = msg;
+}
+function clearError() {
+  const el = $("error");
+  el.style.display = "none";
+  el.textContent = "";
+}
+
+async function loadNotes() {
+  clearError();
+  $("status").textContent = "Loading...";
+  const res = await fetch("api/notes");
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !data.ok) {
+    showError("Failed to load notes:\n" + JSON.stringify(data, null, 2));
+    $("status").textContent = "";
+    return;
+  }
+  const rows = data.notes || [];
+  const tbody = $("rows");
+  tbody.innerHTML = "";
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="3" class="muted">No notes yet.</td></tr>';
+  } else {
+    for (const n of rows) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${n.id}</td><td>${escapeHtml(n.message)}</td><td>${new Date(n.created_at).toLocaleString()}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+  $("status").textContent = "Loaded " + rows.length + " note(s)";
+}
+
+async function addNewNote() {
+  clearError();
+  const message = $("msg").value.trim();
+  if (!message) return;
+
+  $("status").textContent = "Saving...";
+  const res = await fetch("api/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !data.ok) {
+    showError("Failed to save note:\n" + JSON.stringify(data, null, 2));
+    $("status").textContent = "";
+    return;
+  }
+  $("msg").value = "";
+  await loadNotes();
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+$("add").addEventListener("click", addNewNote);
+$("reload").addEventListener("click", loadNotes);
+$("msg").addEventListener("keydown", (e) => { if (e.key === "Enter") addNewNote(); });
+
+loadNotes();
+</script>
+</body>
+</html>
